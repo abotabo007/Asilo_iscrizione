@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modulo Iscrizione – L'Arcobaleno dei Bimbi 2026/2027</title>
+<style>
+/* ═══════════════════════════════════════════════════
+   CONFIGURAZIONE GOOGLE SHEETS
+   ─────────────────────────────────────────────────
+   ISTRUZIONI SETUP (5 minuti):
+
+   1. Vai su https://sheets.google.com → crea un nuovo foglio
+      chiamalo "Iscrizioni Arcobaleno 2026-27"
+
+   2. Vai su Estensioni → Apps Script
+
+   3. Incolla questo codice e clicca Salva:
+
+   ────────────────────────────────────────────────────
+   const SHEET_NAME = 'Iscrizioni';
+
+   function doPost(e) {
+     const ss = SpreadsheetApp.getActiveSpreadsheet();
+     let sheet = ss.getSheetByName(SHEET_NAME);
+     if (!sheet) {
+       sheet = ss.insertSheet(SHEET_NAME);
+       sheet.appendRow(['ID','Timestamp','Bambino','Padre','Madre',
+         'Nato_a','Data_nascita','CF_bambino','Situazione',
+         'Allergie','Cure','Delegati','Foto_video','Consenso_att',
+         'Firma_isc_p','Firma_isc_m','Firma_med','Firma_del_p',
+         'Firma_del_m','Firma_fv_p','Firma_fv_m',
+         'Firma_priv_p','Firma_priv_m','JSON_completo']);
+     }
+     try {
+       const data = JSON.parse(e.postData.contents);
+       sheet.appendRow([
+         data.id, data.timestamp,
+         data.bambino?.nome||'',
+         data.padre?.nome||'', data.madre?.nome||'',
+         data.bambino?.natoa||'', data.bambino?.dnasc||'',
+         data.bambino?.cf||'', data.situazione||'',
+         data.medico?.allergie||'', data.medico?.cure||'',
+         JSON.stringify(data.delega?.persone||[]),
+         data.fv?.realizzazione||'', data.consenso_att||'',
+         data.firma_isc_p||'', data.firma_isc_m||'',
+         data.firma_med||'', data.firma_del_p||'',
+         data.firma_del_m||'', data.firma_fv_p||'',
+         data.firma_fv_m||'', data.firma_priv_p||'',
+         data.firma_priv_m||'',
+         JSON.stringify(data)
+       ]);
+       return ContentService
+         .createTextOutput(JSON.stringify({ok:true,id:data.id}))
+         .setMimeType(ContentService.MimeType.JSON);
+     } catch(err) {
+       return ContentService
+         .createTextOutput(JSON.stringify({ok:false,error:err.message}))
+         .setMimeType(ContentService.MimeType.JSON);
+     }
+   }
+
+   function doGet(e) {
+     const ss = SpreadsheetApp.getActiveSpreadsheet();
+     const sheet = ss.getSheetByName(SHEET_NAME);
+     if (!sheet) return ContentService
+       .createTextOutput(JSON.stringify({ok:true,data:[]}))
+       .setMimeType(ContentService.MimeType.JSON);
+     const rows = sheet.getDataRange().getValues();
+     const headers = rows[0];
+     const jsonCol = headers.indexOf('JSON_completo');
+     const data = rows.slice(1)
+       .filter(r => r[jsonCol])
+       .map(r => { try { return JSON.parse(r[jsonCol]); } catch(e){ return null; } })
+       .filter(Boolean);
+     return ContentService
+       .createTextOutput(JSON.stringify({ok:true,data}))
+       .setMimeType(ContentService.MimeType.JSON)
+       .setHeaders({'Access-Control-Allow-Origin':'*'});
+   }
+
+   function doDelete(e) {
+     const ss = SpreadsheetApp.getActiveSpreadsheet();
+     const sheet = ss.getSheetByName(SHEET_NAME);
+     const id = e.parameter.id;
+     if (!sheet || !id) return ContentService
+       .createTextOutput(JSON.stringify({ok:false}))
+       .setMimeType(ContentService.MimeType.JSON);
+     const rows = sheet.getDataRange().getValues();
+     for (let i = rows.length-1; i >= 1; i--) {
+       if (rows[i][0] === id) { sheet.deleteRow(i+1); break; }
+     }
+     return ContentService
+       .createTextOutput(JSON.stringify({ok:true}))
+       .setMimeType(ContentService.MimeType.JSON);
+   }
+   ────────────────────────────────────────────────────
+
+   4. Clicca "Distribuisci" → "Nuova distribuzione"
+      Tipo: App web
+      Esegui come: Me
+      Chi ha accesso: Chiunque
+      → clicca "Distribuisci" → copia l'URL
+
+   5. Incolla l'URL qui sotto dove c'è INSERISCI_QUI_URL_APPS_SCRIPT
+══════════════════════════════════════════════════ */
+
+:root {
+  --verde: #1D9E75;
+  --verde-light: #E1F5EE;
+  --verde-dark: #0F6E56;
+  --grigio: #f7f8fa;
+  --bordo: #e2e8f0;
+  --testo: #1a1a2e;
+  --testo2: #64748b;
+  --rosso: #ef4444;
+  --ombra: 0 2px 12px rgba(0,0,0,.08);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--grigio); color: var(--testo); font-size: 14px; }
+
+/* ── HEADER ── */
+.page-header {
+  background: var(--verde);
+  color: white;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 58px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+.page-header h1 { font-size: 16px; font-weight: 700; letter-spacing: .03em; }
+.page-header small { font-size: 11px; opacity: .8; display: block; }
+
+/* ── CONFIGURAZIONE BANNER ── */
+#banner-config {
+  background: #fff3cd;
+  border-bottom: 2px solid #ffc107;
+  padding: 10px 24px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#banner-config.nascosto { display: none; }
+#banner-config .icona { font-size: 20px; flex-shrink: 0; }
+#banner-config input {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1.5px solid #ffc107;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: monospace;
+}
+#banner-config button {
+  background: #ffc107;
+  border: none;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ── NAV SEZIONI ── */
+.nav-sezioni {
+  background: white;
+  border-bottom: 1px solid var(--bordo);
+  padding: 0 16px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.nav-btn {
+  padding: 10px 14px;
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--testo2);
+  cursor: pointer;
+  border-bottom: 2.5px solid transparent;
+  white-space: nowrap;
+  transition: all .18s;
+}
+.nav-btn:hover { color: var(--verde); }
+.nav-btn.attivo { color: var(--verde); border-bottom-color: var(--verde); }
+
+/* ── PROGRESS ── */
+.progress-wrap { background: white; padding: 10px 24px 0; border-bottom: 1px solid var(--bordo); }
+.progress-bar-track { height: 4px; background: var(--bordo); border-radius: 2px; margin-bottom: 6px; }
+.progress-bar-fill { height: 100%; background: var(--verde); border-radius: 2px; transition: width .4s; }
+.progress-label { font-size: 11px; color: var(--testo2); padding-bottom: 8px; }
+
+/* ── CONTENUTO ── */
+.contenuto { max-width: 820px; margin: 20px auto 60px; padding: 0 16px; }
+
+/* ── CARD ── */
+.card { background: white; border-radius: 12px; box-shadow: var(--ombra); padding: 24px; margin-bottom: 20px; border: 1px solid var(--bordo); }
+.card-titolo { font-size: 15px; font-weight: 700; color: var(--verde-dark); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.card-titolo::before { content: ''; display: block; width: 3px; height: 18px; background: var(--verde); border-radius: 2px; }
+
+/* ── FORM ── */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-grid.col3 { grid-template-columns: 1fr 1fr 1fr; }
+.form-grid.col1 { grid-template-columns: 1fr; }
+.campo { display: flex; flex-direction: column; gap: 4px; }
+.campo label { font-size: 12px; font-weight: 600; color: var(--testo2); }
+.campo input, .campo select, .campo textarea {
+  padding: 9px 12px;
+  border: 1.5px solid var(--bordo);
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-family: inherit;
+  transition: border-color .18s;
+  background: white;
+}
+.campo input:focus, .campo select:focus, .campo textarea:focus {
+  outline: none;
+  border-color: var(--verde);
+  box-shadow: 0 0 0 3px rgba(29,158,117,.1);
+}
+.campo textarea { resize: vertical; min-height: 72px; }
+.separatore { grid-column: 1/-1; border: none; border-top: 1px solid var(--bordo); margin: 4px 0; }
+
+/* ── OPZIONI RADIO ── */
+.opzioni-gruppo { display: flex; flex-direction: column; gap: 8px; }
+.opzione {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--bordo);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .18s;
+  font-size: 13.5px;
+}
+.opzione:hover { border-color: var(--verde); background: var(--verde-light); }
+.opzione.selezionata { border-color: var(--verde); background: var(--verde-light); }
+.opzione input[type=radio], .opzione input[type=checkbox] { accent-color: var(--verde); width: 16px; height: 16px; }
+
+/* ── FIRMA ── */
+.firma-area { border: 1.5px dashed var(--bordo); border-radius: 10px; padding: 12px; }
+.firma-hint { font-size: 12px; color: var(--testo2); margin-bottom: 8px; text-align: center; }
+canvas.firma {
+  display: block;
+  border: 1px solid var(--bordo);
+  border-radius: 6px;
+  background: #fafafa;
+  cursor: crosshair;
+  touch-action: none;
+  width: 100%;
+  height: 90px;
+}
+.firma-print-img { display: none; max-height: 80px; }
+.firma-azioni { display: flex; gap: 8px; margin-top: 8px; }
+.btn-firma { font-size: 12px; padding: 5px 12px; border-radius: 6px; border: 1.5px solid var(--bordo); background: white; cursor: pointer; font-weight: 600; }
+.btn-firma:hover { border-color: var(--verde); color: var(--verde); }
+
+/* ── DELEGATI ── */
+.delegato-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 8px; }
+.btn-rimuovi { background: #fee2e2; color: var(--rosso); border: none; border-radius: 6px; padding: 9px 12px; cursor: pointer; font-weight: 700; }
+.btn-aggiungi { background: var(--verde-light); color: var(--verde-dark); border: 1.5px solid var(--verde); border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer; font-size: 13px; margin-top: 6px; }
+
+/* ── NAVIGAZIONE ── */
+.nav-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
+.btn { padding: 11px 24px; border-radius: 10px; font-size: 14px; font-weight: 700; border: none; cursor: pointer; transition: all .18s; }
+.btn-prev { background: white; border: 1.5px solid var(--bordo); color: var(--testo2); }
+.btn-prev:hover { border-color: var(--verde); color: var(--verde); }
+.btn-next { background: var(--verde); color: white; }
+.btn-next:hover { background: var(--verde-dark); }
+.btn-invia { background: var(--verde-dark); color: white; font-size: 15px; padding: 13px 32px; }
+.btn-invia:hover { background: #094d3d; }
+.btn-invia:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ── PAGINA CONFERMA ── */
+#pagina-conferma {
+  display: none;
+  text-align: center;
+  padding: 48px 24px;
+}
+.icona-ok { font-size: 72px; margin-bottom: 16px; }
+#pagina-conferma h2 { font-size: 24px; color: var(--verde-dark); margin-bottom: 10px; }
+#pagina-conferma p { color: var(--testo2); font-size: 15px; max-width: 480px; margin: 0 auto 24px; }
+
+/* ── GESTIONE ── */
+#pagina-gestione { display: none; }
+.gestione-header {
+  background: white;
+  border-radius: 12px;
+  box-shadow: var(--ombra);
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gestione-header h2 { font-size: 18px; font-weight: 700; color: var(--verde-dark); }
+.gestione-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn-gestione {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1.5px solid var(--bordo);
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .18s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-gestione:hover { border-color: var(--verde); color: var(--verde); }
+.btn-gestione.verde { background: var(--verde); color: white; border-color: var(--verde); }
+.btn-gestione.verde:hover { background: var(--verde-dark); }
+.sync-status { font-size: 12px; color: var(--testo2); }
+.sync-status.ok { color: var(--verde-dark); }
+.sync-status.err { color: var(--rosso); }
+.iscrizione-card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: var(--ombra);
+  border: 1px solid var(--bordo);
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+.isc-header {
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  gap: 12px;
+}
+.isc-header:hover { background: var(--grigio); }
+.isc-nome { font-size: 15px; font-weight: 700; }
+.isc-meta { font-size: 12px; color: var(--testo2); }
+.isc-badge { font-size: 11px; padding: 3px 10px; border-radius: 20px; font-weight: 700; }
+.isc-badge.ok { background: var(--verde-light); color: var(--verde-dark); }
+.isc-badge.locale { background: #fef3c7; color: #92400e; }
+.isc-azioni { display: flex; gap: 6px; align-items: center; }
+.btn-sm { padding: 5px 12px; border-radius: 6px; border: 1.5px solid var(--bordo); background: white; font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn-sm:hover { border-color: var(--verde); color: var(--verde); }
+.btn-sm.rosso:hover { border-color: var(--rosso); color: var(--rosso); }
+.isc-dettaglio { display: none; padding: 16px 20px; border-top: 1px solid var(--bordo); background: #fafafa; }
+.isc-dettaglio.aperto { display: block; }
+.det-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 13px; margin-bottom: 10px; }
+.det-label { color: var(--testo2); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.det-val { font-weight: 600; }
+
+/* ── TOAST ── */
+#toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #1a1a2e;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 4px 20px rgba(0,0,0,.25);
+  transform: translateY(80px);
+  opacity: 0;
+  transition: all .3s;
+  z-index: 9999;
+  max-width: 340px;
+}
+#toast.show { transform: translateY(0); opacity: 1; }
+#toast.verde { background: var(--verde-dark); }
+#toast.rosso { background: #dc2626; }
+
+/* ── ADMIN FLOAT ── */
+.btn-admin-float {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  background: white;
+  border: 1.5px solid var(--bordo);
+  border-radius: 50px;
+  padding: 9px 18px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--ombra);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all .2s;
+}
+.btn-admin-float:hover { border-color: var(--verde); color: var(--verde); box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+
+/* ── OVERLAY ADMIN ── */
+#overlay-admin {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.5);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+}
+#overlay-admin.aperto { display: flex; }
+.admin-box {
+  background: white;
+  border-radius: 14px;
+  padding: 28px 32px;
+  width: 360px;
+  box-shadow: 0 8px 40px rgba(0,0,0,.2);
+}
+.admin-box h3 { font-size: 17px; margin-bottom: 18px; color: var(--verde-dark); }
+.admin-box input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--bordo);
+  border-radius: 8px;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.admin-box input:focus { outline: none; border-color: var(--verde); }
+.admin-box .btn-row { display: flex; gap: 10px; }
+
+/* ── SPINNER ── */
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,.4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── LOADING GESTIONE ── */
+.loading-gestione {
+  text-align: center;
+  padding: 48px;
+  color: var(--testo2);
+}
+.loading-gestione .big-spinner {
+  width: 40px; height: 40px;
+  border: 3px solid var(--bordo);
+  border-top-color: var(--verde);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+  margin: 0 auto 16px;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 600px) {
+  .form-grid, .form-grid.col3 { grid-template-columns: 1fr; }
+  .delegato-row { grid-template-columns: 1fr; }
+  .det-grid { grid-template-columns: 1fr; }
+  .gestione-header { flex-direction: column; align-items: flex-start; }
+}
+
+/* ══ STAMPA ══ */
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: white !important; }
+  .page-header, .nav-sezioni, .progress-wrap, .nav-bottom,
+  .btn-admin-float, #overlay-admin, #toast, #banner-config,
+  #pagina-conferma, .btn-invia { display: none !important; }
+  .contenuto { max-width: 100% !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .pagina { display: block !important; overflow: visible !important; height: auto !important; }
+  canvas.firma { display: none !important; }
+  .firma-print-img { display: block !important; }
+  .firma-box { border: 1px solid #ccc; overflow: visible !important; }
+  .firma-hint, .firma-azioni { display: none !important; }
+  .card { border: 1px solid #ccc; box-shadow: none; break-inside: avoid; overflow: visible !important; page-break-inside: avoid; }
+  @page { margin: 1.5cm 2cm; size: A4 portrait; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<div class="page-header">
+  <div>
+    <h1>🌈 L'Arcobaleno dei Bimbi</h1>
+    <small>Modulo di Iscrizione 2026/2027</small>
+  </div>
+  <div style="font-size:12px;opacity:.8;">Acqui Terme (AL)</div>
+</div>
+
+<!-- ── BANNER CONFIGURAZIONE ── -->
+<div id="banner-config">
+  <span class="icona">⚙️</span>
+  <div style="flex:1">
+    <strong>Configura Google Sheets</strong> — incolla l'URL del tuo Apps Script per sincronizzare i dati su tutti i dispositivi
+    <br>
+    <div style="display:flex;gap:8px;margin-top:6px;">
+      <input type="url" id="input-url-script" placeholder="https://script.google.com/macros/s/.../exec" />
+      <button onclick="salvaUrlScript()">✓ Salva</button>
+    </div>
+  </div>
+  <button onclick="document.getElementById('banner-config').classList.add('nascosto')" style="background:none;border:none;font-size:18px;cursor:pointer;opacity:.5;">✕</button>
+</div>
+
+<!-- ── NAVIGAZIONE SEZIONI ── -->
+<div class="nav-sezioni" id="nav-sezioni">
+  <button class="nav-btn attivo" onclick="vaiA(0)">1. Iscrizione</button>
+  <button class="nav-btn" onclick="vaiA(1)">2. Scheda Medica</button>
+  <button class="nav-btn" onclick="vaiA(2)">3. Delega Ritiro</button>
+  <button class="nav-btn" onclick="vaiA(3)">4. Foto & Video</button>
+  <button class="nav-btn" onclick="vaiA(4)">5. Consenso Dati</button>
+  <button class="nav-btn" onclick="vaiA(5)">6. Informativa</button>
+  <button class="nav-btn" onclick="apriGestione()">⚙ Gestione</button>
+</div>
+
+<!-- ── PROGRESS ── -->
+<div class="progress-wrap">
+  <div class="progress-bar-track"><div class="progress-bar-fill" id="progress-fill" style="width:16.6%"></div></div>
+  <div class="progress-label" id="progress-label">Sezione 1 di 6</div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     CONTENUTO PRINCIPALE
+══════════════════════════════════════════════ -->
+<div class="contenuto">
+
+<!-- ═══ PAGINA CONFERMA ═══ -->
+<div id="pagina-conferma">
+  <div class="icona-ok">✅</div>
+  <h2>Iscrizione inviata!</h2>
+  <p id="msg-conferma">Il modulo è stato salvato correttamente.</p>
+  <button class="btn btn-next" onclick="nuovoModulo()">Compila un altro modulo</button>
+</div>
+
+<!-- ═══ SEZIONE 1: ISCRIZIONE ═══ -->
+<div class="pagina" id="pag-0">
+
+  <div class="card">
+    <div class="card-titolo">Dati del Padre</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritto *</label><input id="p-nome" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Nato a *</label><input id="p-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="p-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita *</label><input id="p-dnasc" type="date" /></div>
+      <div class="campo col1"><label>Comune di residenza *</label><input id="p-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="p-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso *</label><input id="p-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="p-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale *</label><input id="p-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+      <div class="campo"><label>Cellulare 1 *</label><input id="p-cell1" placeholder="+39 347..." type="tel" /></div>
+      <div class="campo"><label>Cellulare 2</label><input id="p-cell2" placeholder="+39..." type="tel" /></div>
+      <div class="campo"><label>Email</label><input id="p-email" placeholder="email@esempio.it" type="email" /></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-titolo">Dati della Madre</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritta *</label><input id="m-nome" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Nata a *</label><input id="m-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="m-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita *</label><input id="m-dnasc" type="date" /></div>
+      <div class="campo"><label>Comune di residenza *</label><input id="m-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="m-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso *</label><input id="m-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="m-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale *</label><input id="m-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+      <div class="campo"><label>Cellulare 1 *</label><input id="m-cell1" placeholder="+39 347..." type="tel" /></div>
+      <div class="campo"><label>Cellulare 2</label><input id="m-cell2" placeholder="+39..." type="tel" /></div>
+      <div class="campo"><label>Email</label><input id="m-email" placeholder="email@esempio.it" type="email" /></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-titolo">Dati del Minore</div>
+    <div class="form-grid">
+      <div class="campo"><label>Nome e cognome *</label><input id="b-nome" placeholder="Nome e cognome del bambino/a" /></div>
+      <div class="campo"><label>Nato/a a *</label><input id="b-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="b-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita *</label><input id="b-dnasc" type="date" /></div>
+      <div class="campo"><label>Comune di residenza</label><input id="b-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="b-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso</label><input id="b-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="b-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale</label><input id="b-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-titolo">Situazione Genitoriale</div>
+    <div class="opzioni-gruppo">
+      <label class="opzione"><input type="radio" name="sit" value="Coniugati" onchange="setSit(this)"> Coniugati</label>
+      <label class="opzione"><input type="radio" name="sit" value="Conviventi" onchange="setSit(this)"> Conviventi</label>
+      <label class="opzione"><input type="radio" name="sit" value="Mono genitore" onchange="setSit(this)"> Mono genitore (single, separato, vedovo…)</label>
+      <label class="opzione"><input type="radio" name="sit" value="Affidamento esclusivo" onchange="setSit(this)"> Affidamento esclusivo a favore del genitore</label>
+    </div>
+    <div class="campo" style="margin-top:12px;">
+      <label>Consenso comunicazioni attività</label>
+      <div class="opzioni-gruppo" style="flex-direction:row;gap:12px;margin-top:4px;">
+        <label class="opzione" style="flex:1"><input type="radio" name="cons" value="Acconsente" onchange="setCons(this)"> Acconsento</label>
+        <label class="opzione" style="flex:1"><input type="radio" name="cons" value="Non acconsente" onchange="setCons(this)"> Non acconsento</label>
+      </div>
+    </div>
+    <div class="campo" style="margin-top:14px;">
+      <label>Data di compilazione</label>
+      <input type="date" id="data-isc" />
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-titolo">Firma Padre — Modulo Iscrizione</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-isc-p" height="90"></canvas>
+      <img class="firma-print-img" id="firma-isc-p-img" />
+      <div class="firma-azioni">
+        <button class="btn-firma" onclick="clearFirma('firma-isc-p')">🗑 Cancella</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Madre — Modulo Iscrizione</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-isc-m" height="90"></canvas>
+      <img class="firma-print-img" id="firma-isc-m-img" />
+      <div class="firma-azioni">
+        <button class="btn-firma" onclick="clearFirma('firma-isc-m')">🗑 Cancella</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav-bottom">
+    <span></span>
+    <button class="btn btn-next" onclick="avanti()">Avanti →</button>
+  </div>
+</div>
+
+<!-- ═══ SEZIONE 2: SCHEDA MEDICA ═══ -->
+<div class="pagina" id="pag-1" style="display:none">
+  <div class="card">
+    <div class="card-titolo">Scheda Medica — Dati Genitore/Tutore</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritto/a *</label><input id="med-nome" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Nato/a a</label><input id="med-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="med-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita</label><input id="med-dnasc" type="date" /></div>
+      <div class="campo"><label>Comune di residenza</label><input id="med-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="med-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso</label><input id="med-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="med-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale</label><input id="med-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+      <div class="campo"><label>In qualità di genitore/tutore del minore</label><input id="med-minore" placeholder="Nome del bambino/a" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Informazioni Sanitarie</div>
+    <div class="opzioni-gruppo">
+      <label class="opzione"><input type="radio" name="allergie" value="non presenta" onchange="setAllergie(this)"> Il minore <strong>non presenta</strong> allergie/intolleranze</label>
+      <label class="opzione"><input type="radio" name="allergie" value="presenta" onchange="setAllergie(this)"> Il minore <strong>presenta</strong> allergie/intolleranze a:</label>
+    </div>
+    <div id="sezione-allergie" style="display:none;margin-top:12px;">
+      <div class="form-grid col1">
+        <div class="campo"><label>Descrizione allergie/intolleranze</label><textarea id="med-desc-allergie" placeholder="Specificare le allergie..."></textarea></div>
+        <div class="campo"><label>Reazione</label><textarea id="med-reazione" placeholder="Descrivere la reazione..."></textarea></div>
+      </div>
+    </div>
+    <div class="campo" style="margin-top:14px;">
+      <label>Precauzioni / cure necessarie</label>
+      <textarea id="med-cure" placeholder="Indicare eventuali cure, medicinali, precauzioni..."></textarea>
+    </div>
+    <div class="campo" style="margin-top:8px;">
+      <label>Vaccinazione antitetanica</label>
+      <div class="opzioni-gruppo" style="flex-direction:row;gap:12px;margin-top:4px;">
+        <label class="opzione" style="flex:1"><input type="radio" name="tetano" value="Sì" onchange="setTetano(this)"> Vaccinato/a</label>
+        <label class="opzione" style="flex:1"><input type="radio" name="tetano" value="No" onchange="setTetano(this)"> Non vaccinato/a</label>
+      </div>
+    </div>
+    <div class="campo" style="margin-top:8px;">
+      <label>Data compilazione scheda medica</label>
+      <input type="date" id="data-med" />
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Genitore — Scheda Medica</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-med" height="90"></canvas>
+      <img class="firma-print-img" id="firma-med-img" />
+      <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-med')">🗑 Cancella</button></div>
+    </div>
+  </div>
+  <div class="nav-bottom">
+    <button class="btn btn-prev" onclick="indietro()">← Indietro</button>
+    <button class="btn btn-next" onclick="avanti()">Avanti →</button>
+  </div>
+</div>
+
+<!-- ═══ SEZIONE 3: DELEGA RITIRO ═══ -->
+<div class="pagina" id="pag-2" style="display:none">
+  <div class="card">
+    <div class="card-titolo">Delega al Ritiro del Bambino</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritta (madre/tutore)</label><input id="del-madre" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Io sottoscritto (padre/tutore)</label><input id="del-padre" placeholder="Nome e cognome" /></div>
+    </div>
+    <hr class="separatore" style="margin:16px 0">
+    <div style="font-weight:700;margin-bottom:12px;font-size:13px;color:var(--testo2);">PERSONE DELEGATE AL RITIRO</div>
+    <div id="delegati-container"></div>
+    <button class="btn-aggiungi" onclick="aggiungiDelegato()">+ Aggiungi persona</button>
+    <div class="campo" style="margin-top:14px;">
+      <label>Data compilazione delega</label>
+      <input type="date" id="data-del" />
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Padre — Delega Ritiro</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-del-p" height="90"></canvas>
+      <img class="firma-print-img" id="firma-del-p-img" />
+      <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-del-p')">🗑 Cancella</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Madre — Delega Ritiro</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-del-m" height="90"></canvas>
+      <img class="firma-print-img" id="firma-del-m-img" />
+      <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-del-m')">🗑 Cancella</button></div>
+    </div>
+  </div>
+  <div class="nav-bottom">
+    <button class="btn btn-prev" onclick="indietro()">← Indietro</button>
+    <button class="btn btn-next" onclick="avanti()">Avanti →</button>
+  </div>
+</div>
+
+<!-- ═══ SEZIONE 4: FOTO E VIDEO ═══ -->
+<div class="pagina" id="pag-3" style="display:none">
+  <div class="card">
+    <div class="card-titolo">Consenso per Foto e Video</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritta (madre/tutore)</label><input id="fv-madre" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Io sottoscritto (padre/tutore)</label><input id="fv-padre" placeholder="Nome e cognome" /></div>
+    </div>
+    <hr class="separatore" style="margin:16px 0">
+    <div class="campo">
+      <label>Realizzazione fotografie, video e materiali audiovisivi a scopo didattico</label>
+      <div class="opzioni-gruppo" style="flex-direction:row;gap:12px;margin-top:6px;">
+        <label class="opzione" style="flex:1"><input type="radio" name="fv-real" value="Autorizziamo" onchange="setFV('real',this)"> ✓ Autorizziamo</label>
+        <label class="opzione" style="flex:1"><input type="radio" name="fv-real" value="Non autorizziamo" onchange="setFV('real',this)"> ✗ Non autorizziamo</label>
+      </div>
+    </div>
+    <div class="campo" style="margin-top:12px;">
+      <label>Pubblicazione fotografie/video (recite, saggi, feste di fine anno)</label>
+      <div class="opzioni-gruppo" style="flex-direction:row;gap:12px;margin-top:6px;">
+        <label class="opzione" style="flex:1"><input type="radio" name="fv-pub" value="Autorizziamo" onchange="setFV('pub',this)"> ✓ Autorizziamo</label>
+        <label class="opzione" style="flex:1"><input type="radio" name="fv-pub" value="Non autorizziamo" onchange="setFV('pub',this)"> ✗ Non autorizziamo</label>
+      </div>
+    </div>
+    <div class="campo" style="margin-top:12px;">
+      <label>Data compilazione</label>
+      <input type="date" id="data-fv" />
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Padre — Consenso Foto/Video</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-fv-p" height="90"></canvas>
+      <img class="firma-print-img" id="firma-fv-p-img" />
+      <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-fv-p')">🗑 Cancella</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Firma Madre — Consenso Foto/Video</div>
+    <div class="firma-area">
+      <div class="firma-hint">Firma qui sotto con il dito o il mouse</div>
+      <canvas class="firma" id="firma-fv-m" height="90"></canvas>
+      <img class="firma-print-img" id="firma-fv-m-img" />
+      <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-fv-m')">🗑 Cancella</button></div>
+    </div>
+  </div>
+  <div class="nav-bottom">
+    <button class="btn btn-prev" onclick="indietro()">← Indietro</button>
+    <button class="btn btn-next" onclick="avanti()">Avanti →</button>
+  </div>
+</div>
+
+<!-- ═══ SEZIONE 5: CONSENSO DATI ═══ -->
+<div class="pagina" id="pag-4" style="display:none">
+  <div class="card">
+    <div class="card-titolo">Dati Padre — Consenso Privacy</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritto</label><input id="pp-nome" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Nato a</label><input id="pp-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="pp-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita</label><input id="pp-dnasc" type="date" /></div>
+      <div class="campo"><label>Comune di residenza</label><input id="pp-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="pp-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso</label><input id="pp-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="pp-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale</label><input id="pp-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+      <div class="campo"><label>Cellulare 1</label><input id="pp-cell1" placeholder="+39 347..." type="tel" /></div>
+      <div class="campo"><label>Email</label><input id="pp-email" placeholder="email@esempio.it" type="email" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Dati Madre — Consenso Privacy</div>
+    <div class="form-grid">
+      <div class="campo"><label>Io sottoscritta</label><input id="pm-nome" placeholder="Nome e cognome" /></div>
+      <div class="campo"><label>Nata a</label><input id="pm-natoa" placeholder="Città" /></div>
+      <div class="campo"><label>Provincia</label><input id="pm-prov" placeholder="es. AL" maxlength="2" style="text-transform:uppercase" /></div>
+      <div class="campo"><label>Data di nascita</label><input id="pm-dnasc" type="date" /></div>
+      <div class="campo"><label>Comune di residenza</label><input id="pm-comune" placeholder="Comune" /></div>
+      <div class="campo"><label>CAP</label><input id="pm-cap" placeholder="15011" maxlength="5" /></div>
+      <div class="campo"><label>Via / Corso</label><input id="pm-via" placeholder="Via" /></div>
+      <div class="campo"><label>N. civico</label><input id="pm-civ" placeholder="es. 22" /></div>
+      <div class="campo"><label>Codice Fiscale</label><input id="pm-cf" placeholder="XYZXYZ00X00X000X" style="text-transform:uppercase" maxlength="16" /></div>
+      <div class="campo"><label>Cellulare 1</label><input id="pm-cell1" placeholder="+39 347..." type="tel" /></div>
+      <div class="campo"><label>Email</label><input id="pm-email" placeholder="email@esempio.it" type="email" /></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-titolo">Data e Firme — Consenso Privacy</div>
+    <div class="campo" style="margin-bottom:16px;">
+      <label>Data compilazione</label>
+      <input type="date" id="data-priv" />
+    </div>
+    <div class="form-grid">
+      <div>
+        <div class="card-titolo" style="font-size:13px;margin-bottom:8px;">Firma Padre</div>
+        <div class="firma-area">
+          <canvas class="firma" id="firma-priv-p" height="90"></canvas>
+          <img class="firma-print-img" id="firma-priv-p-img" />
+          <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-priv-p')">🗑 Cancella</button></div>
+        </div>
+      </div>
+      <div>
+        <div class="card-titolo" style="font-size:13px;margin-bottom:8px;">Firma Madre</div>
+        <div class="firma-area">
+          <canvas class="firma" id="firma-priv-m" height="90"></canvas>
+          <img class="firma-print-img" id="firma-priv-m-img" />
+          <div class="firma-azioni"><button class="btn-firma" onclick="clearFirma('firma-priv-m')">🗑 Cancella</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="nav-bottom">
+    <button class="btn btn-prev" onclick="indietro()">← Indietro</button>
+    <button class="btn btn-next" onclick="avanti()">Avanti →</button>
+  </div>
+</div>
+
+<!-- ═══ SEZIONE 6: INFORMATIVA PRIVACY ═══ -->
+<div class="pagina" id="pag-5" style="display:none">
+  <div class="card">
+    <div class="card-titolo">Informativa sul Trattamento Dati (D.Lgs. 196/2003)</div>
+    <div class="form-grid col1">
+      <div class="campo"><label>1. Finalità del trattamento</label><input id="ip-finalita" placeholder="es. Gestione iscrizioni e attività del baby parking" /></div>
+    </div>
+    <div style="margin-top:14px;font-size:13px;font-weight:600;color:var(--testo2);margin-bottom:8px;">2. Modalità di trattamento</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <label class="opzione"><input type="checkbox" id="ip-manuale"> Manuale</label>
+      <label class="opzione"><input type="checkbox" id="ip-info"> Informatizzato</label>
+      <label class="opzione"><input type="checkbox" id="ip-altro"> Altro</label>
+    </div>
+    <div style="margin-top:14px;font-size:13px;font-weight:600;color:var(--testo2);margin-bottom:8px;">3. Il conferimento dei dati è</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <label class="opzione"><input type="radio" name="conf" value="Facoltativo" onchange="setConf(this)"> Facoltativo</label>
+      <label class="opzione"><input type="radio" name="conf" value="Obbligatorio" onchange="setConf(this)"> Obbligatorio</label>
+    </div>
+    <div style="margin-top:14px;font-size:13px;font-weight:600;color:var(--testo2);margin-bottom:8px;">Il rifiuto di fornire i dati</div>
+    <div class="opzioni-gruppo">
+      <label class="opzione"><input type="radio" name="rifiuto" value="Non ha alcuna conseguenza" onchange="setRif(this)"> Non ha alcuna conseguenza</label>
+      <label class="opzione"><input type="radio" name="rifiuto" value="Mancata/parziale esecuzione del contratto" onchange="setRif(this)"> Potrebbe comportare la mancata o parziale esecuzione del contratto</label>
+      <label class="opzione"><input type="radio" name="rifiuto" value="Mancata prosecuzione del rapporto" onchange="setRif(this)"> La mancata prosecuzione del rapporto</label>
+    </div>
+    <div style="margin-top:14px;font-size:13px;font-weight:600;color:var(--testo2);margin-bottom:8px;">4. Comunicazione dati</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <label class="opzione"><input type="radio" name="com" value="Non saranno comunicati" onchange="setCom(this)"> I dati non saranno comunicati a terzi</label>
+      <label class="opzione"><input type="radio" name="com" value="Saranno comunicati" onchange="setCom(this)"> I dati potranno essere comunicati a:</label>
+    </div>
+    <div id="sezione-com" style="display:none;margin-top:10px;">
+      <div class="form-grid">
+        <div class="campo"><label>Comunicati a</label><input id="ip-coma" placeholder="Enti, soggetti..." /></div>
+        <div class="campo"><label>Diffusi presso</label><input id="ip-diff" placeholder="Ambito di diffusione..." /></div>
+      </div>
+    </div>
+    <div class="form-grid col1" style="margin-top:14px;">
+      <div class="campo"><label>5. Titolare del trattamento</label><input id="ip-titolare" value="Baby Parking L'Arcobaleno dei Bimbi – Via Goito 22, 15011 Acqui Terme (AL)" /></div>
+      <div class="campo"><label>6. Responsabile del trattamento</label><input id="ip-resp" value="Es Salmany Ikram" /></div>
+    </div>
+  </div>
+
+  <div class="card" style="border:2px solid var(--verde);">
+    <div class="card-titolo">Invia il Modulo Completo</div>
+    <p style="font-size:13px;color:var(--testo2);margin-bottom:16px;">Verificare tutti i dati prima di procedere all'invio. Una volta inviato, il modulo sarà disponibile nell'area Gestione.</p>
+    <div class="nav-bottom">
+      <button class="btn btn-prev" onclick="indietro()">← Indietro</button>
+      <button class="btn btn-invia" id="btn-invia" onclick="inviaModulo()">📤 Invia Iscrizione</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- fine .contenuto -->
+
+<!-- ══════════════════════════════════════════════
+     PAGINA GESTIONE
+══════════════════════════════════════════════ -->
+<div id="pagina-gestione" class="contenuto">
+  <div class="gestione-header">
+    <div>
+      <h2>⚙ Gestione Iscrizioni</h2>
+      <div class="sync-status" id="sync-status">—</div>
+    </div>
+    <div class="gestione-tools">
+      <button class="btn-gestione verde" onclick="caricaIscrizioni()">🔄 Aggiorna</button>
+      <button class="btn-gestione" onclick="esportaCSV()">📥 Esporta CSV</button>
+      <button class="btn-gestione" onclick="tornaModulo()">✏ Nuovo modulo</button>
+    </div>
+  </div>
+  <div id="lista-iscrizioni"></div>
+</div>
+
+<!-- ── OVERLAY ADMIN ── -->
+<div id="overlay-admin">
+  <div class="admin-box">
+    <h3>🔐 Accesso Gestione</h3>
+    <p style="font-size:13px;color:var(--testo2);margin-bottom:14px;">Inserisci la password per accedere all'area di gestione iscrizioni.</p>
+    <input type="password" id="input-pwd" placeholder="Password" onkeydown="if(event.key==='Enter')verificaPwd()" />
+    <div class="btn-row">
+      <button class="btn btn-next" style="flex:1" onclick="verificaPwd()">Accedi</button>
+      <button class="btn btn-prev" onclick="chiudiAdmin()">Annulla</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── PULSANTE GESTIONE ── -->
+<button class="btn-admin-float" onclick="apriAdmin()">⚙ Gestione</button>
+
+<!-- ── TOAST ── -->
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════════
+   CONFIGURAZIONE
+════════════════════════════════════════════════════ */
+const ADMIN_PWD = 'arcobaleno2026';
+
+// URL Apps Script — viene salvato in localStorage
+// così va configurato UNA sola volta dal browser dell'asilo
+let SCRIPT_URL = localStorage.getItem('arcobaleno_script_url') || '';
+
+function salvaUrlScript() {
+  const url = document.getElementById('input-url-script').value.trim();
+  if (!url.startsWith('https://script.google.com')) {
+    toast('URL non valido — deve iniziare con https://script.google.com', 'rosso'); return;
+  }
+  SCRIPT_URL = url;
+  localStorage.setItem('arcobaleno_script_url', url);
+  document.getElementById('banner-config').classList.add('nascosto');
+  toast('URL salvato! Ora i dati si sincronizzeranno su tutti i dispositivi.', 'verde');
+}
+
+// Mostra banner solo se URL non configurato
+window.addEventListener('DOMContentLoaded', () => {
+  if (SCRIPT_URL) document.getElementById('banner-config').classList.add('nascosto');
+  const oggi = new Date().toISOString().split('T')[0];
+  document.getElementById('data-isc').value = oggi;
+  document.getElementById('data-med').value = oggi;
+  document.getElementById('data-del').value = oggi;
+  document.getElementById('data-fv').value  = oggi;
+  document.getElementById('data-priv').value = oggi;
+  inizFirme();
+  aggiungiDelegato();
+});
+
+/* ════════════════════════════════════════════════════
+   NAVIGAZIONE
+════════════════════════════════════════════════════ */
+let paginaCorrente = 0;
+const TOT_PAG = 6;
+
+function vaiA(n) {
+  document.getElementById(`pag-${paginaCorrente}`)?.style.setProperty('display','none');
+  paginaCorrente = n;
+  document.getElementById(`pag-${paginaCorrente}`)?.style.setProperty('display','block');
+  document.querySelectorAll('.nav-btn').forEach((b,i) => b.classList.toggle('attivo', i===n));
+  const pct = ((n+1)/TOT_PAG*100).toFixed(1);
+  document.getElementById('progress-fill').style.width = pct+'%';
+  document.getElementById('progress-label').textContent = `Sezione ${n+1} di ${TOT_PAG}`;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function avanti() {
+  if (paginaCorrente < TOT_PAG-1) vaiA(paginaCorrente+1);
+}
+function indietro() {
+  if (paginaCorrente > 0) vaiA(paginaCorrente-1);
+}
+
+/* ════════════════════════════════════════════════════
+   STATO FORM
+════════════════════════════════════════════════════ */
+let stato = {
+  situazione: '', consenso_att: '', allergie: '',
+  fv: { real: '', pub: '' },
+  conf: '', rifiuto: '', com: '', tetano: ''
+};
+
+function setSit(el) {
+  stato.situazione = el.value;
+  document.querySelectorAll('[name=sit]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setCons(el) {
+  stato.consenso_att = el.value;
+  document.querySelectorAll('[name=cons]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setAllergie(el) {
+  stato.allergie = el.value;
+  document.getElementById('sezione-allergie').style.display = el.value==='presenta' ? 'block' : 'none';
+  document.querySelectorAll('[name=allergie]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setFV(tipo, el) {
+  stato.fv[tipo] = el.value;
+  document.querySelectorAll(`[name=fv-${tipo}]`).forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setConf(el) {
+  stato.conf = el.value;
+  document.querySelectorAll('[name=conf]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setRif(el) {
+  stato.rifiuto = el.value;
+  document.querySelectorAll('[name=rifiuto]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setCom(el) {
+  stato.com = el.value;
+  document.getElementById('sezione-com').style.display = el.value.includes('Saranno') ? 'block' : 'none';
+  document.querySelectorAll('[name=com]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+function setTetano(el) {
+  stato.tetano = el.value;
+  document.querySelectorAll('[name=tetano]').forEach(r => r.closest('.opzione').classList.toggle('selezionata', r.value===el.value));
+}
+
+/* ════════════════════════════════════════════════════
+   DELEGATI
+════════════════════════════════════════════════════ */
+let delegati = [];
+
+function aggiungiDelegato() {
+  const id = Date.now();
+  delegati.push({id, nome:'', doc:'', rel:''});
+  renderDelegati();
+}
+function rimuoviDelegato(id) {
+  delegati = delegati.filter(d => d.id !== id);
+  renderDelegati();
+}
+function renderDelegati() {
+  const c = document.getElementById('delegati-container');
+  c.innerHTML = delegati.map(d => `
+    <div class="delegato-row" id="del-row-${d.id}">
+      <div class="campo"><label>Nome e cognome</label><input placeholder="Nome e cognome" value="${d.nome}" oninput="delegati.find(x=>x.id===${d.id}).nome=this.value" /></div>
+      <div class="campo"><label>N. documento</label><input placeholder="Es. CI AB123456" value="${d.doc}" oninput="delegati.find(x=>x.id===${d.id}).doc=this.value" /></div>
+      <div class="campo"><label>Relazione</label><input placeholder="Es. Nonna, Zio..." value="${d.rel}" oninput="delegati.find(x=>x.id===${d.id}).rel=this.value" /></div>
+      <button class="btn-rimuovi" onclick="rimuoviDelegato(${d.id})">✕</button>
+    </div>`).join('');
+}
+
+/* ════════════════════════════════════════════════════
+   FIRME CANVAS
+════════════════════════════════════════════════════ */
+const firme = {};
+
+function inizFirme() {
+  document.querySelectorAll('canvas.firma').forEach(cv => {
+    const id = cv.id;
+    cv.width = cv.offsetWidth || 500;
+    firme[id] = { drawing: false, lastX:0, lastY:0 };
+    const ctx = cv.getContext('2d');
+    ctx.strokeStyle = '#1a1a2e';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const pos = (e) => {
+      const r = cv.getBoundingClientRect();
+      const t = e.touches ? e.touches[0] : e;
+      return [(t.clientX-r.left)*(cv.width/r.width), (t.clientY-r.top)*(cv.height/r.height)];
+    };
+    const start = e => { e.preventDefault(); firme[id].drawing=true; const [x,y]=pos(e); firme[id].lastX=x; firme[id].lastY=y; ctx.beginPath(); ctx.moveTo(x,y); };
+    const move = e => { e.preventDefault(); if(!firme[id].drawing) return; const [x,y]=pos(e); ctx.lineTo(x,y); ctx.stroke(); firme[id].lastX=x; firme[id].lastY=y; };
+    const stop = e => { firme[id].drawing=false; };
+
+    cv.addEventListener('mousedown', start);
+    cv.addEventListener('mousemove', move);
+    cv.addEventListener('mouseup', stop);
+    cv.addEventListener('mouseleave', stop);
+    cv.addEventListener('touchstart', start, {passive:false});
+    cv.addEventListener('touchmove', move, {passive:false});
+    cv.addEventListener('touchend', stop);
+  });
+}
+
+function clearFirma(id) {
+  const cv = document.getElementById(id);
+  cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+}
+
+function getFirma(id) {
+  const cv = document.getElementById(id);
+  const ctx = cv.getContext('2d');
+  const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  const vuota = !data.some((v,i) => i%4===3 && v>0);
+  return vuota ? '' : cv.toDataURL('image/png');
+}
+
+/* ════════════════════════════════════════════════════
+   RACCOLTA DATI
+════════════════════════════════════════════════════ */
+function v(id) { return (document.getElementById(id)?.value||'').trim(); }
+function ch(id) { return document.getElementById(id)?.checked; }
+
+function raccogliDati() {
+  return {
+    id: 'isc_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+    timestamp: new Date().toLocaleString('it-IT'),
+    data_isc: v('data-isc'), data_med: v('data-med'),
+    data_del: v('data-del'), data_fv: v('data-fv'), data_priv: v('data-priv'),
+    padre: { nome:v('p-nome'), natoa:v('p-natoa'), prov:v('p-prov'), dnasc:v('p-dnasc'), comune:v('p-comune'), cap:v('p-cap'), via:v('p-via'), civ:v('p-civ'), cf:v('p-cf'), cell1:v('p-cell1'), cell2:v('p-cell2'), email:v('p-email') },
+    madre: { nome:v('m-nome'), natoa:v('m-natoa'), prov:v('m-prov'), dnasc:v('m-dnasc'), comune:v('m-comune'), cap:v('m-cap'), via:v('m-via'), civ:v('m-civ'), cf:v('m-cf'), cell1:v('m-cell1'), cell2:v('m-cell2'), email:v('m-email') },
+    bambino: { nome:v('b-nome'), natoa:v('b-natoa'), prov:v('b-prov'), dnasc:v('b-dnasc'), comune:v('b-comune'), cap:v('b-cap'), via:v('b-via'), civ:v('b-civ'), cf:v('b-cf') },
+    situazione: stato.situazione, consenso_att: stato.consenso_att,
+    medico: { nome:v('med-nome'), natoa:v('med-natoa'), prov:v('med-prov'), dnasc:v('med-dnasc'), comune:v('med-comune'), cap:v('med-cap'), via:v('med-via'), civ:v('med-civ'), cf:v('med-cf'), minore:v('med-minore'), allergie:stato.allergie, desc_allergie:v('med-desc-allergie'), reazione:v('med-reazione'), cure:v('med-cure'), tetano:stato.tetano },
+    delega: { madre:v('del-madre'), padre:v('del-padre'), persone: delegati.map(d=>({nome:d.nome,doc:d.doc,rel:d.rel})).filter(d=>d.nome) },
+    fv: { madre:v('fv-madre'), padre:v('fv-padre'), realizzazione:stato.fv.real, pubblicazione:stato.fv.pub },
+    privacy_padre: { nome:v('pp-nome'), natoa:v('pp-natoa'), prov:v('pp-prov'), dnasc:v('pp-dnasc'), comune:v('pp-comune'), cap:v('pp-cap'), via:v('pp-via'), civ:v('pp-civ'), cf:v('pp-cf'), cell1:v('pp-cell1'), email:v('pp-email') },
+    privacy_madre: { nome:v('pm-nome'), natoa:v('pm-natoa'), prov:v('pm-prov'), dnasc:v('pm-dnasc'), comune:v('pm-comune'), cap:v('pm-cap'), via:v('pm-via'), civ:v('pm-civ'), cf:v('pm-cf'), cell1:v('pm-cell1'), email:v('pm-email') },
+    info_priv: { finalita:v('ip-finalita'), mod_manuale:ch('ip-manuale')?'Sì':'No', mod_info:ch('ip-info')?'Sì':'No', mod_altro:ch('ip-altro')?'Sì':'No', conferimento:stato.conf, rifiuto:stato.rifiuto, comunicazione:stato.com, com_a:v('ip-coma'), diffuso:v('ip-diff'), titolare:v('ip-titolare'), responsabile:v('ip-resp') },
+    firma_isc_p: getFirma('firma-isc-p'), firma_isc_m: getFirma('firma-isc-m'),
+    firma_med: getFirma('firma-med'),
+    firma_del_p: getFirma('firma-del-p'), firma_del_m: getFirma('firma-del-m'),
+    firma_fv_p: getFirma('firma-fv-p'), firma_fv_m: getFirma('firma-fv-m'),
+    firma_priv_p: getFirma('firma-priv-p'), firma_priv_m: getFirma('firma-priv-m'),
+  };
+}
+
+/* ════════════════════════════════════════════════════
+   INVIO — GOOGLE SHEETS + FALLBACK LOCALE
+════════════════════════════════════════════════════ */
+async function inviaModulo() {
+  if (!v('p-nome') || !v('m-nome') || !v('b-nome')) {
+    toast('Compila almeno il nome del padre, della madre e del bambino/a.', 'rosso'); return;
+  }
+  const btn = document.getElementById('btn-invia');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Invio in corso…';
+
+  const dati = raccogliDati();
+  let salvato = false;
+  let modo = '';
+
+  // 1️⃣ Prova Google Sheets
+  if (SCRIPT_URL) {
+    try {
+      const res = await fetch(SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify(dati),
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const json = await res.json();
+      if (json.ok) { salvato = true; modo = 'sheets'; }
+    } catch(e) { console.warn('Google Sheets non raggiungibile:', e); }
+  }
+
+  // 2️⃣ Salva sempre anche in localStorage come backup
+  const list = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  dati._sinc = salvato;
+  list.push(dati);
+  localStorage.setItem('iscrizioni_arcobaleno', JSON.stringify(list));
+
+  btn.disabled = false;
+  btn.innerHTML = '📤 Invia Iscrizione';
+
+  // Mostra conferma
+  document.querySelector('.contenuto').style.display = 'none';
+  const conf = document.getElementById('pagina-conferma');
+  conf.style.display = 'block';
+  const nome = dati.bambino?.nome || 'il bambino/a';
+  document.getElementById('msg-conferma').innerHTML = salvato
+    ? `L'iscrizione di <strong>${nome}</strong> è stata salvata su Google Sheets ed è visibile dall'area Gestione su tutti i dispositivi.`
+    : `L'iscrizione di <strong>${nome}</strong> è stata salvata localmente.${SCRIPT_URL ? ' ⚠️ La connessione a Google Sheets non era disponibile — i dati verranno sincronizzati alla prossima apertura.' : ' Configura Google Sheets per averla disponibile su tutti i dispositivi.'}`;
+}
+
+function nuovoModulo() {
+  location.reload();
+}
+
+/* ════════════════════════════════════════════════════
+   GESTIONE ISCRIZIONI
+════════════════════════════════════════════════════ */
+function apriAdmin() { document.getElementById('overlay-admin').classList.add('aperto'); document.getElementById('input-pwd').focus(); }
+function chiudiAdmin() { document.getElementById('overlay-admin').classList.remove('aperto'); document.getElementById('input-pwd').value=''; }
+
+function verificaPwd() {
+  if (document.getElementById('input-pwd').value === ADMIN_PWD) {
+    chiudiAdmin();
+    apriGestione();
+  } else {
+    toast('Password errata', 'rosso');
+    document.getElementById('input-pwd').value = '';
+    document.getElementById('input-pwd').focus();
+  }
+}
+
+function apriGestione() {
+  document.querySelector('.contenuto').style.display = 'none';
+  document.getElementById('pagina-conferma').style.display = 'none';
+  document.getElementById('pagina-gestione').style.display = 'block';
+  caricaIscrizioni();
+}
+
+function tornaModulo() {
+  document.getElementById('pagina-gestione').style.display = 'none';
+  document.querySelector('.contenuto').style.display = 'block';
+}
+
+async function caricaIscrizioni() {
+  const lista = document.getElementById('lista-iscrizioni');
+  const status = document.getElementById('sync-status');
+  lista.innerHTML = '<div class="loading-gestione"><div class="big-spinner"></div><p>Caricamento dati…</p></div>';
+  status.textContent = 'Sincronizzazione…';
+  status.className = 'sync-status';
+
+  let tutteIscrizioni = [];
+  let daSheets = false;
+
+  // 1️⃣ Carica da Google Sheets
+  if (SCRIPT_URL) {
+    try {
+      const res = await fetch(SCRIPT_URL + '?t=' + Date.now());
+      const json = await res.json();
+      if (json.ok && json.data?.length) {
+        tutteIscrizioni = json.data;
+        daSheets = true;
+
+        // Aggiorna anche il localStorage con i dati freschi
+        localStorage.setItem('iscrizioni_arcobaleno', JSON.stringify(
+          tutteIscrizioni.map(d => ({...d, _sinc: true}))
+        ));
+      }
+    } catch(e) { console.warn('Sheets non raggiungibile:', e); }
+  }
+
+  // 2️⃣ Fallback localStorage
+  if (!daSheets) {
+    tutteIscrizioni = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  }
+
+  if (daSheets) {
+    status.textContent = `✓ Sincronizzato con Google Sheets — ${tutteIscrizioni.length} iscrizioni`;
+    status.className = 'sync-status ok';
+  } else if (SCRIPT_URL) {
+    status.textContent = `⚠ Connessione a Sheets non riuscita — dati locali (${tutteIscrizioni.length})`;
+    status.className = 'sync-status err';
+  } else {
+    status.textContent = `📦 Dati locali (${tutteIscrizioni.length}) — configura Google Sheets per la sincronizzazione`;
+    status.className = 'sync-status';
+  }
+
+  renderIscrizioni(tutteIscrizioni, daSheets);
+}
+
+function renderIscrizioni(list, daSheets) {
+  const c = document.getElementById('lista-iscrizioni');
+  if (!list.length) {
+    c.innerHTML = '<div class="loading-gestione"><p>Nessuna iscrizione presente.</p></div>';
+    return;
+  }
+  c.innerHTML = list.slice().reverse().map((m, ri) => {
+    const idx = list.length - 1 - ri;
+    const sinc = m._sinc || daSheets;
+    return `
+    <div class="iscrizione-card">
+      <div class="isc-header" onclick="toggleDet('det-${idx}')">
+        <div>
+          <div class="isc-nome">👶 ${m.bambino?.nome || '—'}</div>
+          <div class="isc-meta">${m.timestamp} &nbsp;·&nbsp; Padre: ${m.padre?.nome||'—'} &nbsp;·&nbsp; Madre: ${m.madre?.nome||'—'}</div>
+        </div>
+        <div class="isc-azioni">
+          <span class="isc-badge ${sinc?'ok':'locale'}">${sinc?'✓ Sheets':'📦 Locale'}</span>
+          <button class="btn-sm" onclick="event.stopPropagation();stampaDiretto(${idx})">🖨 Stampa</button>
+          <button class="btn-sm rosso" onclick="event.stopPropagation();eliminaIscrizione('${m.id}',${idx})">🗑</button>
+        </div>
+      </div>
+      <div class="isc-dettaglio" id="det-${idx}">
+        <div class="det-grid">
+          <div><div class="det-label">Bambino/a</div><div class="det-val">${m.bambino?.nome||'—'}</div></div>
+          <div><div class="det-label">Nato/a il</div><div class="det-val">${m.bambino?.dnasc||'—'}</div></div>
+          <div><div class="det-label">Padre</div><div class="det-val">${m.padre?.nome||'—'}</div></div>
+          <div><div class="det-label">Madre</div><div class="det-val">${m.madre?.nome||'—'}</div></div>
+          <div><div class="det-label">Situazione</div><div class="det-val">${m.situazione||'—'}</div></div>
+          <div><div class="det-label">Allergie</div><div class="det-val">${m.medico?.allergie||'—'}</div></div>
+          <div><div class="det-label">Foto/Video</div><div class="det-val">${m.fv?.realizzazione||'—'}</div></div>
+          <div><div class="det-label">Delegati al ritiro</div><div class="det-val">${(m.delega?.persone||[]).map(p=>p.nome).join(', ')||'—'}</div></div>
+          <div><div class="det-label">Tetano</div><div class="det-val">${m.medico?.tetano||'—'}</div></div>
+          <div><div class="det-label">ID</div><div class="det-val" style="font-size:10px;font-family:monospace">${m.id||'—'}</div></div>
+        </div>
+        ${!sinc && SCRIPT_URL ? `<button class="btn-gestione verde" onclick="sincronizzaSingolo(${idx})" style="margin-top:8px;">☁ Sincronizza su Sheets</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleDet(id) {
+  document.getElementById(id)?.classList.toggle('aperto');
+}
+
+async function eliminaIscrizione(id, idx) {
+  if (!confirm('Eliminare questa iscrizione?')) return;
+
+  // Elimina da localStorage
+  let list = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  list = list.filter(m => m.id !== id);
+  localStorage.setItem('iscrizioni_arcobaleno', JSON.stringify(list));
+
+  // Elimina da Sheets
+  if (SCRIPT_URL) {
+    try {
+      await fetch(`${SCRIPT_URL}?action=delete&id=${encodeURIComponent(id)}`);
+    } catch(e) {}
+  }
+
+  toast('Iscrizione eliminata', 'verde');
+  caricaIscrizioni();
+}
+
+async function sincronizzaSingolo(idx) {
+  const list = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  const m = list[idx];
+  if (!m || !SCRIPT_URL) return;
+  try {
+    const res = await fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify(m), headers:{'Content-Type':'application/json'} });
+    const json = await res.json();
+    if (json.ok) {
+      list[idx]._sinc = true;
+      localStorage.setItem('iscrizioni_arcobaleno', JSON.stringify(list));
+      toast('Sincronizzato!', 'verde');
+      caricaIscrizioni();
+    }
+  } catch(e) { toast('Errore di rete', 'rosso'); }
+}
+
+/* ════════════════════════════════════════════════════
+   ESPORTA CSV
+════════════════════════════════════════════════════ */
+function esportaCSV() {
+  const list = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  if (!list.length) { toast('Nessun dato da esportare', 'rosso'); return; }
+  const cols = ['ID','Data','Bambino','Nato_il','Padre','Madre','Situazione','Allergie','Cure','Delegati','Foto_video','Tetano'];
+  const rows = list.map(m => [
+    m.id, m.timestamp, m.bambino?.nome||'', m.bambino?.dnasc||'',
+    m.padre?.nome||'', m.madre?.nome||'', m.situazione||'',
+    m.medico?.allergie||'', m.medico?.cure||'',
+    (m.delega?.persone||[]).map(p=>p.nome).join(' | '),
+    m.fv?.realizzazione||'', m.medico?.tetano||''
+  ].map(c => `"${String(c).replace(/"/g,'""')}"`));
+
+  const csv = [cols.join(','), ...rows.map(r=>r.join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
+  a.download = `iscrizioni_arcobaleno_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+/* ════════════════════════════════════════════════════
+   STAMPA MODULO FEDELE AL PDF
+════════════════════════════════════════════════════ */
+const LOGO_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="14" fill="#e8f5ff"/><path d="M10 68 Q50 10 90 68" fill="none" stroke="#e74c3c" stroke-width="7" stroke-linecap="round"/><path d="M16 68 Q50 18 84 68" fill="none" stroke="#e67e22" stroke-width="6" stroke-linecap="round"/><path d="M22 68 Q50 26 78 68" fill="none" stroke="#f1c40f" stroke-width="6" stroke-linecap="round"/><path d="M28 68 Q50 34 72 68" fill="none" stroke="#2ecc71" stroke-width="5" stroke-linecap="round"/><path d="M34 68 Q50 42 66 68" fill="none" stroke="#3498db" stroke-width="5" stroke-linecap="round"/><ellipse cx="18" cy="30" rx="10" ry="7" fill="white"/><ellipse cx="26" cy="26" rx="8" ry="6" fill="white"/><ellipse cx="33" cy="30" rx="7" ry="6" fill="white"/><circle cx="78" cy="22" r="9" fill="#f9ca24"/><line x1="78" y1="9" x2="78" y2="5" stroke="#f9ca24" stroke-width="2.5" stroke-linecap="round"/><line x1="78" y1="35" x2="78" y2="39" stroke="#f9ca24" stroke-width="2.5" stroke-linecap="round"/><line x1="65" y1="22" x2="61" y2="22" stroke="#f9ca24" stroke-width="2.5" stroke-linecap="round"/><line x1="91" y1="22" x2="95" y2="22" stroke="#f9ca24" stroke-width="2.5" stroke-linecap="round"/><circle cx="38" cy="80" r="5" fill="#f39c12"/><rect x="35" y="85" width="6" height="9" rx="2" fill="#3498db"/><circle cx="52" cy="78" r="5" fill="#e91e63"/><rect x="49" y="83" width="6" height="10" rx="2" fill="#9c27b0"/><circle cx="66" cy="80" r="5" fill="#795548"/><rect x="63" y="85" width="6" height="9" rx="2" fill="#4caf50"/></svg>`;
+
+function stampaDiretto(idx) {
+  const list = JSON.parse(localStorage.getItem('iscrizioni_arcobaleno')||'[]');
+  const m = list[idx]; if (!m) return;
+  printModulo(m);
+}
+
+function printModulo(m) {
+  const CSS = `
+    @page{size:A4 portrait;margin:1.8cm 2.2cm}
+    html,body{height:auto!important;overflow:visible!important;margin:0;padding:0}
+    *{box-sizing:border-box}
+    body{font-family:'Times New Roman',Times,serif;font-size:11pt;color:#000;line-height:1.55;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .intestazione{display:flex;align-items:flex-start;gap:14px;border-bottom:1px solid #000;padding-bottom:8px;margin-bottom:16px}
+    .int-logo svg{width:68px;height:68px;display:block}
+    .int-testo{font-size:9pt;line-height:1.7}
+    .int-testo strong{font-size:10pt;display:block}
+    .titolo-doc{text-align:center;font-size:14pt;font-weight:bold;letter-spacing:.05em;text-decoration:underline;margin:20px 0 4px}
+    .anno-doc{text-align:center;font-size:11pt;font-style:italic;margin-bottom:20px}
+    .sezione{margin-bottom:0}
+    .sezione.np{page-break-before:always;break-before:page}
+    .label-blk{font-size:10pt;font-weight:bold;margin-bottom:6px;margin-top:10px}
+    .riga{display:flex;align-items:baseline;margin-bottom:5px;gap:0}
+    .rl{font-size:10pt;white-space:nowrap;flex-shrink:0;margin-right:3px}
+    .rv{flex:1;font-size:10pt;border-bottom:1px solid #555;min-width:60px;padding:0 4px 1px;line-height:1.4}
+    .rv.v{border-bottom:1px dotted #aaa}
+    .rsep{flex-shrink:0;margin:0 3px;font-size:10pt}
+    .testo{font-size:10pt;text-align:justify;margin:12px 0;line-height:1.6}
+    .dichiar{text-align:center;font-size:12pt;font-weight:bold;font-style:italic;letter-spacing:.25em;margin:16px 0 12px}
+    .punto{margin-bottom:8px;font-size:10.5pt}
+    .opr{display:flex;align-items:baseline;gap:8px;margin-bottom:5px;font-size:10.5pt}
+    .cb{font-size:12pt;flex-shrink:0;font-weight:bold}
+    table.del{width:100%;border-collapse:collapse;font-size:10pt;margin:8px 0}
+    table.del th{border:1px solid #000;padding:5px 8px;font-weight:bold;text-align:left;background:#eee;-webkit-print-color-adjust:exact}
+    table.del td{border:1px solid #000;padding:5px 8px;min-height:22px}
+    .firme-blocco{margin-top:24px;page-break-inside:avoid}
+    .firme-riga{display:flex;gap:40px;margin-top:8px}
+    .firma-item{flex:1}.firma-item-u{max-width:52%}
+    .flabel{font-size:10.5pt;font-style:italic;font-weight:bold;margin-bottom:2px}
+    .flinea{border-bottom:1px solid #555;height:38px;position:relative}
+    .fimg{max-height:34px;max-width:100%;object-fit:contain;position:absolute;bottom:2px;left:4px}
+    .data-r{font-style:italic;font-size:10.5pt;margin-bottom:0}
+    .nota{font-size:9.5pt;font-style:italic;color:#333;margin-top:6px;text-align:justify}
+    @media print{html,body{height:auto!important;overflow:visible!important}.sezione.np{page-break-before:always;break-before:page}}
+  `;
+
+  const rg = (lbl,val,cls='')=>{const v=val&&String(val).trim()&&val!=='—'?val:'';return`<div class="riga"><span class="rl">${lbl}</span><span class="rv${v?'':' v'}">${v||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span></div>`;};
+  const rn=(lbl,na,pv,dn)=>{const cn=na&&na.trim()?na:'';const cp=pv&&pv.trim()?`(${pv})`:'';const cd=dn&&dn.trim()?dn:'';return`<div class="riga"><span class="rl">${lbl}</span><span class="rv${cn?'':' v'}">${cn||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span><span class="rsep">&nbsp;(</span><span class="rv${cp?'':' v'}" style="max-width:32px">${cp||'&nbsp;&nbsp;&nbsp;'}</span><span class="rsep">)&nbsp;il</span><span class="rv${cd?'':' v'}" style="max-width:110px">${cd||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span></div>`;};
+  const rres=(comune,cap)=>{const vc=comune&&comune.trim()?comune:'';const vk=cap&&cap.trim()?cap:'';return`<div class="riga"><span class="rl">con residenza nel comune di</span><span class="rv${vc?'':' v'}">${vc||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span><span class="rsep">CAP</span><span class="rv${vk?'':' v'}" style="max-width:68px">${vk||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span></div>`;};
+  const rvia=(via,civ)=>{const vv=via&&via.trim()?via:'';const vc=civ&&civ.trim()?civ:'';return`<div class="riga"><span class="rl">via</span><span class="rv${vv?'':' v'}">${vv||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span><span class="rsep">n.</span><span class="rv${vc?'':' v'}" style="max-width:58px">${vc||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span></div>`;};
+  const rcell=(c1,c2)=>{const v1=c1&&c1.trim()?c1:'';const v2=c2&&c2.trim()?c2:'';return`<div class="riga"><span class="rl">Recapiti Cell 1</span><span class="rv${v1?'':' v'}">${v1||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span><span class="rsep">cell 2</span><span class="rv${v2?'':' v'}">${v2||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</span></div>`;};
+  const cb=(sel,txt)=>`<div class="opr"><span class="cb">${sel?'●':'O'}</span><span>${txt}</span></div>`;
+  const firma=(src,lbl)=>`<div class="firma-item"><div class="flabel">${lbl}</div><div class="flinea">${src&&src.length>200?`<img src="${src}" class="fimg">`:'&nbsp;'}</div></div>`;
+  const firmaU=(src,lbl)=>`<div class="firma-item firma-item-u"><div class="flabel">${lbl}</div><div class="flinea">${src&&src.length>200?`<img src="${src}" class="fimg">`:'&nbsp;'}</div></div>`;
+  const dataR=(d)=>`<div class="data-r"><em>Acqui Terme, lì ${d&&d.trim()?d:'______________________'}</em></div>`;
+  const INT=`<div class="intestazione"><div class="int-logo">${LOGO_SVG}</div><div class="int-testo"><strong>Baby Parking " L'Arcobaleno dei Bimbi " – Via Goito, 22 – 15011 Acqui Terme ( AL )</strong>Cell: 347.85.77.866 &nbsp; web: www.larcobalenodeibimbi.it &nbsp; mail: larcobalenodeibimbi.a.t.@gmail.com</div></div>`;
+  const blkG=(lbl,g)=>`<div class="label-blk">[${lbl}]</div>${rg('Io sottoscritto',g?.nome)}${rn('nato a',g?.natoa,g?.prov,g?.dnasc)}${rres(g?.comune,g?.cap)}${rvia(g?.via,g?.civ)}${rg('C.F.',g?.cf)}${rcell(g?.cell1,g?.cell2)}${rg('Email',g?.email)}`;
+
+  const allergieSel=m.medico?.allergie==='presenta';
+  const dRows=(m.delega?.persone||[]).filter(p=>p.nome&&p.nome.trim()).length>0
+    ?m.delega.persone.filter(p=>p.nome&&p.nome.trim()).map(p=>`<tr><td>${p.nome}</td><td>${p.doc||'&nbsp;'}</td><td>${p.rel||'&nbsp;'}</td></tr>`).join('')
+    :'<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>';
+  const modSel={man:m.info_priv?.mod_manuale==='Sì',inf:m.info_priv?.mod_info==='Sì',alt:m.info_priv?.mod_altro==='Sì'};
+  const confF=m.info_priv?.conferimento==='Facoltativo';
+  const confO=m.info_priv?.conferimento==='Obbligatorio';
+  const comS=m.info_priv?.comunicazione||'';
+
+  const HTML=`<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Iscrizione – ${m.bambino?.nome||'Arcobaleno'}</title><style>${CSS}</style></head><body>
+
+<div class="sezione">
+${INT}
+<div class="titolo-doc">MODULO DI ISCRIZIONE</div>
+<div class="anno-doc">- ANNO 2026/2027 -</div>
+${blkG('DATI PADRE',m.padre)}<br>${blkG('DATI MADRE',m.madre)}
+<div class="testo">consapevoli delle responsabilità e delle sanzioni penali previste dall'art. 76 del DPR 445/2000 per attestazioni e dichiarazioni false e sotto la nostra personale responsabilità</div>
+<div class="dichiar">D I C H I A R I A M O</div>
+<div class="punto"><strong>A)</strong> Di essere genitori del minore:
+${rg('',m.bambino?.nome)}${rn('nato a',m.bambino?.natoa,m.bambino?.prov,m.bambino?.dnasc)}${rres(m.bambino?.comune,m.bambino?.cap)}${rvia(m.bambino?.via,m.bambino?.civ)}${rg('C.F.',m.bambino?.cf)}</div>
+<div class="punto"><strong>B)</strong> Che la nostra situazione genitoriale è la seguente:<br>
+${cb(m.situazione==='Coniugati','Coniugati')}${cb(m.situazione==='Conviventi','Conviventi')}${cb(m.situazione==='Mono genitore','mono genitore (single, separato, vedovo…)')}${cb(m.situazione&&m.situazione.startsWith('Affidamento'),'Affidamento esclusivo a favore del genitore')}</div>
+<div class="punto"><strong>C)</strong> Di aver compilato con attenzione e dettagliatamente tutte le parti del modulo</div>
+<div class="punto"><strong>D)</strong> Di accettare integralmente il regolamento del baby parking</div>
+<div class="dichiar">A U T O R I Z Z I A M O</div>
+<div class="testo">nostro/a figlio/a a partecipare a tutte le attività organizzate da "L'Arcobaleno dei Bimbi" di Es Salmany Ikram con sede in Acqui Terme (AL) 15011 – Via Al Castello c.n. 2</div>
+<div class="dichiar">A U T O R I Z Z I A M O</div>
+<div class="testo">gli operatori ad accompagnare, in caso di necessità ed urgenza, mio/a figlio/a tutelato, presso il presidio di primo soccorso più vicino anche nel caso in cui non riescano a contattarmi. Ai sensi del D. Lgs. 196/03 e successive modificazioni, preso atto dell'informativa sopra riportata e dei diritti a me riconosciuti dagli art. 7, 8, 9 e 10 di tale legge, dichiariamo ai sensi dell'art. 13 del D. Lgs. 196/03 di:</div>
+${cb(m.consenso_att&&!m.consenso_att.includes('Non'),'ACCONSENTIRE')}${cb(m.consenso_att&&m.consenso_att.includes('Non'),'NON ACCONSENTIRE')}
+<div class="testo" style="margin-top:6px">alle comunicazioni delle attività tramite l'invio di posta all'indirizzo sovra indicato e di consentire il trattamento dei dati personali per scopi istituzionali e per lo svolgimento di tutte le pratiche amministrative necessarie oltre che per il perseguimento degli scopi statuari e per comunicazioni via e-mail e social networks.</div>
+<div class="firme-blocco">${dataR(m.data_isc)}<div class="firme-riga">${firma(m.firma_isc_p,'Firma padre:')}${firma(m.firma_isc_m,'Firma madre')}</div></div>
+</div>
+
+<div class="sezione np">
+${INT}
+<div class="titolo-doc">SCHEDA MEDICA BAMBINO</div>
+${rg('Io sottoscritto',m.medico?.nome)}${rn('nato a',m.medico?.natoa,m.medico?.prov,m.medico?.dnasc)}${rres(m.medico?.comune,m.medico?.cap)}${rvia(m.medico?.via,m.medico?.civ)}${rg('C.F.',m.medico?.cf)}${rg('In qualità di genitore/tutore del minore',m.medico?.minore)}
+<div class="dichiar">D I C H I A R O</div>
+${cb(allergieSel,'Che il minore presenta allergie/intolleranze a:')}
+<div style="margin-left:22px">${allergieSel&&m.medico?.desc_allergie?rg('',m.medico.desc_allergie):rg('','')+rg('','')+rg('','')}</div>
+${cb(allergieSel,'Che il minore ha la seguente reazione')}
+<div style="margin-left:22px">${allergieSel&&m.medico?.reazione?rg('',m.medico.reazione):rg('','')+rg('','')}</div>
+<br>${cb(!allergieSel,'<u>Che il minore non presenta allergie/intolleranze</u>')}<br>
+${cb(false,'Che il minore ha bisogno delle seguenti precauzioni/cure:')}
+<div style="margin-left:22px">${m.medico?.cure?rg('',m.medico.cure):rg('','')+rg('','')+rg('','')}</div>
+<div class="testo" style="margin-top:14px">[evidenziare l'eventuale mancanza di vaccinazione antitetanica così da poter permettere al personale di procedere secondo protocollo]</div>
+<div class="firme-blocco">${dataR(m.data_med)}<div class="firme-riga">${firmaU(m.firma_med,'Firma del genitore:')}</div></div>
+</div>
+
+<div class="sezione np">
+${INT}
+<div class="titolo-doc">DELEGA AL RITIRO DEL BAMBINO</div>
+${rg('Io sottoscritto/a',m.delega?.madre)} <span style="font-size:9.5pt">in qualità di madre/tutore del minore</span><br>
+${rg('Io sottoscritto',m.delega?.padre)} <span style="font-size:9.5pt">in qualità di padre/tutore del minore</span>
+<div class="dichiar">D E L E G H I A M O</div>
+<div class="testo">Al ritiro dalla struttura del minore sopra citato le seguenti persone:</div>
+<table class="del"><thead><tr><th>NOME E COGNOME</th><th>N. DOC. IDENTITA'</th><th>RELAZIONE CON IL MINORE</th></tr></thead><tbody>${dRows}</tbody></table>
+<div class="dichiar" style="margin-top:18px">D I C H I A R I A M O</div>
+<div class="punto">• Di sollevare la struttura da qualsiasi responsabilità conseguente;</div>
+<div class="punto">• Di prendere atto che la responsabilità della struttura cessa nel momento in cui il minore viene affidato alla persona delegata</div>
+<div class="testo"><strong>N. B.</strong> Si fa presente che, ai sensi dell'art. 591 del Codice Penale, al ritiro non può essere delegata persona minore di 18 anni.</div>
+<div class="firme-blocco">${dataR(m.data_del)}<div class="firme-riga">${firma(m.firma_del_p,'Firma padre:')}${firma(m.firma_del_m,'Firma madre')}</div></div>
+</div>
+
+<div class="sezione np">
+${INT}
+<div class="titolo-doc">CONSENSO PER FOTO E VIDEO</div>
+${rg('Io sottoscritto/a',m.fv?.madre)} <span style="font-size:9.5pt">in qualità di madre/tutore del minore</span><br>
+${rg('Io sottoscritto',m.fv?.padre)} <span style="font-size:9.5pt">in qualità di padre/tutore del minore</span>
+<div style="height:16px"></div>
+<div class="opr"><span class="cb">${m.fv?.realizzazione&&!m.fv.realizzazione.includes('Non')?'●':'O'}</span><span style="font-weight:bold;text-decoration:underline">A U T O R I Z Z I A M O</span></div>
+<div class="testo" style="margin-left:22px;margin-top:4px">Le educatrici di "L'Arcobaleno dei Bimbi" di Es Salmany Ikram a realizzare fotografie, video o altri materiali audiovisivi contenenti l'immagine, il nome e la voce del proprio/a figlio/a, all'interno di attività educative e didattiche nel corso dell'anno, esclusivamente per motivi didattici.</div>
+<div style="height:12px"></div>
+<div class="opr"><span class="cb">${m.fv?.realizzazione&&m.fv.realizzazione.includes('Non')?'●':'O'}</span><span style="font-weight:bold;text-decoration:underline">N O N &nbsp; A U T O R I Z Z I A M O</span></div>
+<div class="testo" style="margin-left:22px;margin-top:4px">La pubblicazione dei lavori / fotografie / riprese filmate effettuate durante le recite, saggi, feste di fine anno.</div>
+<div class="dichiar" style="margin-top:22px">D I C H I A R I A M O</div>
+<div class="testo">che eventuali copie di CD / DVD realizzate dal personale docente, a scopo didattico, relativi a foto e filmati e consegnateci durante l'anno scolastico, verranno usate esclusivamente ad uso famigliare.</div>
+<div class="firme-blocco">${dataR(m.data_fv)}<div class="firme-riga">${firma(m.firma_fv_p,'Firma padre:')}${firma(m.firma_fv_m,'Firma madre')}</div></div>
+</div>
+
+<div class="sezione np">
+${INT}
+<div class="titolo-doc">CONSENSO AL TRATTAMENTO DEI DATI PERSONALI</div>
+${blkG('DATI PADRE',m.privacy_padre)}<br>${blkG('DATI MADRE',m.privacy_madre)}
+<div class="dichiar">A C C O N S E N T O</div>
+<div class="testo">ai sensi e per gli effetti degli artt. 13 e 23 del D. L.gs. n. 196/2003, con la sottoscrizione del presente modulo, al trattamento dei dati personali secondo le modalità e nei limiti di cui all'informativa seguente anche dati personali rientranti nel novero dei dati "sensibili", vale a dire dati idonei a rivelare l'origine.</div>
+<div class="firme-blocco">${dataR(m.data_priv)}<div class="firme-riga">${firma(m.firma_priv_p,'Firma padre:')}${firma(m.firma_priv_m,'Firma madre')}</div></div>
+</div>
+
+<div class="sezione np">
+${INT}
+<div class="testo" style="margin-top:10px"><em>Gentile Signore/a,</em><br>Desideriamo informarLa che il D.Lgs. n. 196 del 30 giugno 2003 ("Codice in materia di protezione dei dati personali") prevede la tutela delle persone e di altri soggetti rispetto al trattamento dei dati personali.<br>Secondo la normativa indicata, tale trattamento sarà improntato ai principi di correttezza, liceità e trasparenza e di tutela della Sua riservatezza e dei Suoi diritti.<br>Ai sensi dell'articolo 13 del D.Lgs. n. 196/2003, pertanto, Le forniamo le seguenti informazioni:</div>
+<div class="punto" style="margin-top:10px"><strong>1.</strong> I dati da Lei forniti verranno trattati per le seguenti finalità: ${rg('',m.info_priv?.finalita)}</div>
+<div class="punto"><strong>2.</strong> Il trattamento sarà effettuato con le seguenti modalità: ${cb(modSel.man,'manuale')} ${cb(modSel.inf,'informatizzato')} ${cb(modSel.alt,'altro')}</div>
+<div class="punto"><strong>3.</strong> Il conferimento dei dati è ${cb(confF,'facoltativo')} ${cb(confO,'obbligatorio')} e l'eventuale rifiuto di fornire tali dati: ${cb(!m.info_priv?.rifiuto||m.info_priv.rifiuto.includes('Non ha'),'non ha alcuna conseguenza')} ${cb(m.info_priv?.rifiuto&&m.info_priv.rifiuto.includes('parziale'),'potrebbe comportare la mancata o parziale esecuzione del contratto')} ${cb(m.info_priv?.rifiuto&&m.info_priv.rifiuto.includes('prosecuzione'),'la mancata prosecuzione del rapporto')}</div>
+<div class="punto"><strong>4.</strong> ${cb(!comS||comS.includes('Non'),'I dati non saranno comunicati ad altri soggetti, né saranno oggetto di diffusione')} ${cb(comS&&comS.includes('Saranno'),'i dati potranno essere/saranno comunicati a: '+(m.info_priv?.com_a||'_______________')+' o diffusi presso: '+(m.info_priv?.diffuso||'_______________'))}</div>
+<div class="punto"><strong>5.</strong> Il titolare del trattamento è: ${rg('',m.info_priv?.titolare||"Baby Parking L'Arcobaleno dei Bimbi – Via Goito 22, 15011 Acqui Terme (AL)")}</div>
+<div class="punto"><strong>6.</strong> Il responsabile del trattamento è: ${rg('',m.info_priv?.responsabile||'Es Salmany Ikram')}</div>
+<div class="punto"><strong>7.</strong> In ogni momento potrà esercitare i Suoi diritti nei confronti del titolare del trattamento, ai sensi dell'art. 7 del D.Lgs. n. 196/2003.</div>
+</div>
+
+<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},400);});<\/script>
+</body></html>`;
+
+  const w = window.open('','_blank');
+  if (!w) { toast('Popup bloccato — consenti i popup per questo sito', 'rosso'); return; }
+  w.document.write(HTML);
+  w.document.close();
+}
+
+/* ════════════════════════════════════════════════════
+   TOAST
+════════════════════════════════════════════════════ */
+function toast(msg, tipo='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (tipo ? ' '+tipo : '');
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => t.className='', 3800);
+}
+</script>
+</body>
+</html>
